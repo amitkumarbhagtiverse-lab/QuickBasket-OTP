@@ -349,6 +349,43 @@ app.post('/api/admin/auth/logout', (req, res) => {
   res.json({ ok: true });
 });
 
+// ---------- MOBILE QUICKBASKET OTP API ----------
+const mobileSendLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 5,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { ok: false, error: "Too many OTP requests. Please wait 15 minutes." },
+});
+
+const mobileVerifyLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 10,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { ok: false, error: "Too many verification attempts. Please wait 15 minutes." },
+});
+
+function getQuickBasketOtpApp(req, res) {
+  const slug = process.env.QUICKBASKET_OTP_APP_SLUG || "quickbasket-tankara";
+  const targetApp = getAppBySlug(slug);
+  if (!targetApp) {
+    res.status(404).json({ ok: false, error: "QuickBasket OTP app not found." });
+    return null;
+  }
+  return targetApp;
+}
+
+app.post("/api/mobile/quickbasket/send-otp", enforceApiIpAllowlist, mobileSendLimiter, (req, res) => {
+  const targetApp = getQuickBasketOtpApp(req, res);
+  if (targetApp) handleSendOtpForApp(targetApp, req.body?.phone, res);
+});
+
+app.post("/api/mobile/quickbasket/verify-otp", enforceApiIpAllowlist, mobileVerifyLimiter, (req, res) => {
+  const targetApp = getQuickBasketOtpApp(req, res);
+  if (targetApp) handleVerifyOtpForApp(targetApp, req.body?.phone, req.body?.otp, res);
+});
+
 // ---------- Public Protected API v1 (Strictly requires x-api-key) ----------
 function authenticateAppSlug(req, res, next) {
   const providedKey = extractApiKey(req);
