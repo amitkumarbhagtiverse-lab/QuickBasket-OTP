@@ -26,7 +26,7 @@ import {
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const ROOT_DIR = path.resolve(__dirname, '..');
-const AUTH_ROOT_DIR = path.join(ROOT_DIR, 'auth_info');
+const AUTH_ROOT_DIR = process.env.WHATSAPP_AUTH_DIR ? path.resolve(process.env.WHATSAPP_AUTH_DIR) : path.join(ROOT_DIR, 'auth_info');
 
 const DEV_MODE = process.env.DEV_MODE === 'true';
 const WHATSAPP_API_VERSION = process.env.WHATSAPP_API_VERSION || 'v21.0';
@@ -237,17 +237,11 @@ async function createBaileysSocketForSender(senderId, { onQrReady } = {}) {
 
       if (hasSavedSession(senderId) || rt.pairingCode) {
         rt.status = rt.pairingCode ? 'awaiting_code' : 'connecting';
-        if (rt.retries >= 6) {
-          rt.status = 'disconnected';
-          updateSenderRecord(senderId, {
-            status: 'disconnected',
-            lastError: 'Max reconnect attempts reached. Re-link or restart.',
-          });
-          return;
-        }
         rt.retries += 1;
-        const backoffMs = Math.min(2000 * rt.retries, 15_000);
+        const backoffMs = Math.min(2000 * rt.retries, 60_000);
         rt.reconnectTimer = setTimeout(() => {
+          rt.reconnectTimer = null;
+
           if (gen === rt.gen) {
             createBaileysSocketForSender(senderId).catch((err) => {
               rt.status = 'disconnected';
